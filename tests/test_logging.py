@@ -2,6 +2,7 @@
 
 import json
 import logging
+import sys
 from collections.abc import Iterator
 from io import StringIO
 from typing import Any
@@ -10,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.observability.logging import http_logger
+from app.observability.logging import JsonFormatter, http_logger
 
 
 @pytest.fixture
@@ -63,3 +64,29 @@ def test_request_conserva_request_id_recibido(
 
     assert respuesta.headers["X-Request-ID"] == "request-de-prueba"
     assert log["request_id"] == "request-de-prueba"
+
+
+def test_formatter_acepta_logs_sin_campos_http() -> None:
+    registro = logging.LogRecord(
+        "uvicorn.error", logging.INFO, __file__, 1, "arrancando", None, None
+    )
+
+    log = json.loads(JsonFormatter().format(registro))
+
+    assert log["message"] == "arrancando"
+    assert log["logger"] == "uvicorn.error"
+    assert "path" not in log
+
+
+def test_formatter_incluye_excepcion_en_un_solo_evento() -> None:
+    try:
+        raise ValueError("falla de prueba")
+    except ValueError:
+        registro = logging.LogRecord(
+            "app", logging.ERROR, __file__, 1, "explotó", None, sys.exc_info()
+        )
+
+    linea = JsonFormatter().format(registro)
+
+    assert "\n" not in linea
+    assert "ValueError: falla de prueba" in json.loads(linea)["exception"]
