@@ -21,12 +21,14 @@ class JsonFormatter(logging.Formatter):
             .isoformat(timespec="milliseconds")
             .replace("+00:00", "Z"),
             "level": record.levelname,
-            "path": record.path,
-            "method": record.method,
-            "status_code": record.status_code,
-            "duration_ms": record.duration_ms,
-            "request_id": record.request_id,
+            "logger": record.name,
+            "message": record.getMessage(),
         }
+        for campo in ("path", "method", "status_code", "duration_ms", "request_id"):
+            if hasattr(record, campo):
+                payload[campo] = getattr(record, campo)
+        if record.exc_info:
+            payload["exception"] = self.formatException(record.exc_info)
         return json.dumps(payload, ensure_ascii=False)
 
 
@@ -45,6 +47,15 @@ def crear_logger_http() -> logging.Logger:
 
 
 http_logger = crear_logger_http()
+
+
+def configurar_logs_uvicorn() -> None:
+    """Hace que los logs propios de uvicorn (arranque, errores) también salgan en JSON."""
+    for handler in logging.getLogger("uvicorn").handlers:
+        handler.setFormatter(JsonFormatter())
+
+
+configurar_logs_uvicorn()
 
 
 async def registrar_request(
