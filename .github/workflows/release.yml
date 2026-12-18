@@ -9,8 +9,11 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    uses: ./.github/workflows/_checks.yml
   docker-release:
     name: docker-release
+    needs: checks
     runs-on: ubuntu-latest
     environment: dockerhub
 
