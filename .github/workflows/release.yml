@@ -42,9 +42,39 @@ jobs:
       - name: construir y publicar imagen
         uses: docker/build-push-action@v6
         with:
+          build-args: |
+            APP_VERSION=${{ github.ref_name }}
           context: .
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          
+  deploy:
+    name: deploy
+    needs: docker-release
+    runs-on: ubuntu-latest
+    environment:
+      name: produccion
+      url: https://dias-sin-incidentes-v1-1-0.onrender.com
+
+    steps:
+      - name: disparar deploy hook de Render con la imagen exacta
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          IMAGEN: docker.io/facuc123/dias-sin-incidentes:${{ github.ref_name }}
+        run: curl -fsS -X POST "${HOOK}&imgURL=${IMAGEN}"
+      
+      - name: esperar que producción sirva la versión nueva
+        env:
+          URL: https://dias-sin-incidentes-v1-1-0.onrender.com/health
+          VERSION: ${{ github.ref_name }}
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS "$URL" | grep -q "\"version\":\"${VERSION}\""; then
+              echo "producción sirve ${VERSION}"; exit 0
+            fi
+            sleep 10
+          done
+          echo "producción no sirvió ${VERSION} en 5 minutos"; exit 1
